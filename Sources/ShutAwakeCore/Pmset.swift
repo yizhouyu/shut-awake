@@ -87,7 +87,19 @@ public enum SafetyPolicy {
 
     /// True when ShutAwake (disablesleep) is ON, the Mac runs on battery, and the charge is below the threshold.
     public static func shouldAutoTurnOff(state: SleepState, battery: BatteryInfo, threshold: Int = defaultThreshold) -> Bool {
-        guard state == .on, battery.source == .battery, let p = battery.percent else { return false }
+        guard state == .on else { return false }
+        return isLow(battery, threshold: threshold)
+    }
+
+    /// The same rule for "Keep screen on": on battery below the threshold it is turned off too
+    /// (no password needed, so this always works). Independent of the lid setting.
+    public static func shouldAutoTurnOffScreen(screenOn: Bool, battery: BatteryInfo, threshold: Int = defaultThreshold) -> Bool {
+        screenOn && isLow(battery, threshold: threshold)
+    }
+
+    /// On battery and below the threshold. Unknown source or no battery percentage is never "low".
+    public static func isLow(_ battery: BatteryInfo, threshold: Int = defaultThreshold) -> Bool {
+        guard battery.source == .battery, let p = battery.percent else { return false }
         return p < threshold
     }
 }

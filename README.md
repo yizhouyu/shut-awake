@@ -8,22 +8,26 @@ Free · Apple Silicon & Intel · macOS 13+ · [release notes](https://github.com
 **The first time you turn it on, ShutAwake offers a one-time password setup. Choose Set up (recommended): one password, and it never asks again.** Asks every time? [See here](#asks-for-my-password-every-time).
 **第一次开启时，ShutAwake 会提示一次性免密设置。选「设置（推荐）」：输一次密码，以后不再问。** 每次都要密码？[看这里](#每次开关都要输密码)。
 
-A tiny native macOS menu bar app that keeps a MacBook running **with the lid closed** — a Caffeine-style toggle for `pmset -a disablesleep 1` — and always shows the **real** system state.
+A tiny native macOS menu bar app with two independent switches, and it always shows the **real** system state:
+- **ShutAwake** keeps a MacBook running **with the lid closed** (`pmset -a disablesleep 1`).
+- **Keep screen on** stops the screen from dimming and sleeping while you're not touching the Mac — what Caffeine does — for good or for 30 min / 1 / 2 / 5 hours. No password.
 
-Why not `caffeinate` or a keep-awake app? They can't stop a MacBook from sleeping when you close the lid on battery. ShutAwake flips the one switch that does (`pmset disablesleep`) and always shows its real state, so you don't leave it on by accident.
+Why not `caffeinate` or a keep-awake app? They can't stop a MacBook from sleeping when you close the lid on battery. ShutAwake flips the one switch that does (`pmset disablesleep`) and always shows its real state, so you don't leave it on by accident. For the open-lid case it now has the `caffeinate`-style switch too (Keep screen on), so one app does both.
 
-一个很小的 macOS 菜单栏 App：一键切换「合盖不睡」（`pmset -a disablesleep 1`），让 MacBook 合上盖子也继续跑；菜单栏永远显示系统里**真实**的开 / 关状态。
+一个很小的 macOS 菜单栏 App，有两个互不影响的开关，菜单栏永远显示系统里**真实**的状态：
+- **合盖不睡**：MacBook 合上盖子也继续跑（`pmset -a disablesleep 1`）。
+- **屏幕常亮**：不碰电脑时屏幕也不变暗、不熄灭，就是 Caffeine 干的事；可以一直开，也可以开 30 分钟 / 1 / 2 / 5 小时。不用密码。
 
-为什么不用 `caffeinate` 或防休眠 App？用电池时它们拦不住合盖睡眠。ShutAwake 切换的是真正管用的那个开关（`pmset disablesleep`），并且永远显示真实状态，不会忘了关。
+为什么不用 `caffeinate` 或防休眠 App？用电池时它们拦不住合盖睡眠。ShutAwake 切换的是真正管用的那个开关（`pmset disablesleep`），并且永远显示真实状态，不会忘了关。开着盖子时的「屏幕常亮」（`caffeinate` 那种）现在也在里面，一个 App 两件事都管。
 
 [English](#english) · [中文说明](#中文说明)
 
-| Menu bar: OFF / ON, light & dark | Menu (ON) |
+| Menu bar: every state, light & dark | Menu (both on) |
 |---|---|
-| ![menu bar item](docs/menubar-on-off-en.png) | ![menu](docs/menu-on-en.png) |
-| ![菜单栏图标](docs/menubar-on-off-zh.png) | ![菜单](docs/menu-on-zh.png) |
+| ![menu bar icons: both off, ShutAwake (lid), Keep screen on, both on, state unknown](docs/menubar-states-en.png) | ![menu](docs/menu-on-en.png) |
+| ![菜单栏图标：都关、合盖不睡、屏幕常亮、两个都开、状态未知](docs/menubar-states-zh.png) | ![菜单](docs/menu-on-zh.png) |
 
-<sub>The menu is a capture of the running app. The menu bar strips are drawn by the app's own icon code (`ShutAwake --render-preview <dir>`); the clock is a placeholder.</sub>
+<sub>The menus are captures of the running app. The menu bar strips are drawn by the app's own icon code (`ShutAwake --render-preview <dir>`).</sub>
 
 ---
 
@@ -31,15 +35,38 @@ Why not `caffeinate` or a keep-awake app? They can't stop a MacBook from sleepin
 
 ### What it does
 
-- **ON**: a **solid orange pill** "☀ ShutAwake ON" in the menu bar. The Mac keeps running with the lid closed.
-- **OFF**: just an **outline moon 💤**, no text. Closing the lid sleeps normally.
-- **Can't read state**: ⚠ plus "State?" — it never guesses.
-- It shows the **real system state**: it re-reads the `SleepDisabled` line of `pmset -g` every 3 s, on wake, and whenever the menu opens (no line = OFF). Changes made in Terminal show up right away.
-- Menu: current state, Turn On / Turn Off, **⚠️ "Asks for your password each time — Set up once…" while the password-free rule is missing**, power source and battery % (`pmset -g batt`), a **red "On battery — don't put it in a bag" warning while ON on battery**, auto turn-off below 20% (on by default), the lock / screen-off warning (on by default), Open at Login, whether the password-free rule is installed (with **Set up password-free toggle…** / **Remove password-free toggle…**), Quit.
-- **Low-battery safety** (on by default): when ON, on battery and below 20%, it turns itself OFF and posts a notification; the menu remembers "Last auto turn-off: time (battery %)". Unattended, it only uses the password-free rule and **never shows a password prompt**.
+**The menu bar icon** is one small icon (no text, at most about 40 pt wide, so it doesn't vanish behind the notch). Two rules: **orange = ShutAwake (lid) is ON**, **a screen with a sun = Keep screen on is ON**.
+
+| Icon | Meaning |
+|---|---|
+| outline moon 💤 | both off |
+| orange capsule with a white sun | ShutAwake ON: the Mac keeps running with the lid closed |
+| outline screen with a sun | Keep screen on ON (lid closes and sleeps normally) |
+| orange capsule with a white screen | both on |
+| ⚠ outline triangle | `pmset` can't be read — it never guesses (with Keep screen on: ⚠ plus the screen) |
+
+Hover over it for both states in words (also what VoiceOver reads), e.g. "Keep screen on: ON (1 h 5 min left, ends 2:30 PM)".
+
+**The two switches** are independent; turn on either or both.
+
+| | ShutAwake (lid closed) | Keep screen on (lid open) |
+|---|---|---|
+| What it stops | the Mac sleeping when you **close the lid** (also idle sleep) | the screen dimming and turning off while you **don't touch** the Mac (and idle sleep with it) |
+| How | `pmset -a disablesleep 1`, a system setting | an IOKit power assertion (`PreventUserIdleDisplaySleep`) held by the app, like `caffeinate -d` |
+| Password | the one-time password-free setup | never |
+| How long | until you turn it off (survives quitting and restarts of the app) | until you turn it off, or 30 min / 1 / 2 / 5 hours |
+| Quitting the app | **stays as it is** | **stops** (macOS releases it). "Until I turn it off" comes back the next time the app opens; a timed one comes back only if its end time hasn't passed |
+
+**Closing the lid always turns the screen off** — Keep screen on only matters while the lid is open. To leave a job running with the lid closed you need ShutAwake; to read or watch something without the screen going dark you need Keep screen on. (Keep screen on doesn't stop a lid-close sleep, and it doesn't stop you locking the screen or the screen saver password.)
+
+- It shows the **real system state**: it re-reads the `SleepDisabled` line of `pmset -g` every 3 s, on wake, and whenever the menu opens (no line = OFF). Changes made in Terminal show up right away. Keep screen on shows ON only while macOS confirms the app's assertion exists; if macOS refuses it, the menu says OFF and why.
+- Keep screen on: menu › **Keep Screen On ›** Until I turn it off / 30 minutes / 1 hour / 2 hours / 5 hours. While on, the menu shows the time left and when it ends, **Stop Keeping Screen On**, and **Change Duration ›** (starts again from now). It turns itself off at the end time. You can check it with `pmset -g assertions` (look for "ShutAwake: Keep screen on").
+- Menu: both states, Turn On / Turn Off, **⚠️ "Asks for your password each time — Set up once…" while the password-free rule is missing**, power source and battery % (`pmset -g batt`), a **red "On battery — don't put it in a bag" warning while ON on battery**, auto turn-off below 20% for both switches (on by default), the lock / screen-off warning (on by default), Open at Login, whether the password-free rule is installed (with **Set up password-free toggle…** / **Remove password-free toggle…**), Quit.
+- **Low-battery safety** (on by default, menu: "Auto turn off below 20% battery (both switches)"): on battery and below 20%, it turns **both** switches OFF and posts a notification; the menu remembers "Last auto turn-off: time (battery %)". Keep screen on stops right away (no password involved), and can't be turned on again on battery below 20% while this is ticked — plug in, or untick it. For ShutAwake it only uses the password-free rule unattended and **never shows a password prompt**.
 - **"Still ON" warning** (on by default, menu: "Warn me if I lock or the screen turns off while ON"): when the screen locks (⌃⌘Q, Apple menu › Lock Screen, Touch ID / power key) or the display goes dark (closing the lid, Apple menu › Sleep, the sleep key, idle display sleep) **while it is ON**, a voice says **"The laptop will stay awake. ShutAwake is still on."** and it posts a notification "ShutAwake is still ON — don't put it in a bag. Turn it off?" with a **Turn Off** button. One warning per lock; a new one replaces the old one. The voice is the part you notice when the lid is already closing; it plays on the lock screen and with the display off, and it works even if notifications are turned off.
 - **Which voice**: the sentence is spoken by macOS at that moment (no recording ships with the app). It uses the best US English voice installed: Premium, then Enhanced, then the standard one (Samantha on a fresh Mac), skipping novelty voices. For a more natural voice, download e.g. **Ava (Premium)** or **Zoe (Premium)** in System Settings › Accessibility › Spoken Content › System Voice › Manage Voices; the app picks it up the next time it speaks, no restart needed. The volume is the Mac's output volume.
-- **Quitting the app does not change the setting** — if it was ON it stays ON, so the menu bar and the system never disagree. Turn it off first if you want it off.
+- **Quitting the app does not change ShutAwake (lid)** — if it was ON it stays ON, so the menu bar and the system never disagree. Turn it off first if you want it off. **Keep screen on stops when the app quits** and comes back when it opens again (see the table above).
+- Using Caffeine too? You can quit it: Keep screen on does the same thing. Both can run side by side, but then the screen stays on as long as either one says so.
 - Language follows the system (Chinese if your first preferred language is Chinese, otherwise English).
 
 ### Install
@@ -53,7 +80,7 @@ Why not `caffeinate` or a keep-awake app? They can't stop a MacBook from sleepin
 3. Open **System Settings › Privacy & Security**, scroll down to **Security**, find the line saying ShutAwake was blocked and click **Open Anyway**. Confirm with your password or Touch ID, and click **Open Anyway** once more if macOS asks. The button appears for about an hour after step 2; if it's gone, repeat step 2. You only do this once.
    - On current macOS (15 Sequoia and later), **right-click › Open no longer gets around the block** — use Privacy & Security.
    - Terminal alternative: `xattr -dr com.apple.quarantine /Applications/ShutAwake.app`, then open it normally.
-4. A moon appears in the menu bar. Click it and choose **Turn On**. The first time, ShutAwake asks: *"Enter your password once so ShutAwake can turn on and off without asking again. It only allows these two pmset commands."* Choose **Set up (recommended)** and enter your administrator password **once**: it turns on and installs the password-free rule in the same step. After that, turning it on or off never asks again, and the low-battery auto turn-off works. (Clicked past it? Choose **Set up password-free toggle…** in the menu any time.) Tick **Open at Login** too if you want it to start automatically.
+4. A moon appears in the menu bar. Click it and choose **Turn On**. The first time, ShutAwake asks: *"Enter your password once so ShutAwake can turn on and off without asking again. It only allows these two pmset commands."* Choose **Set up (recommended)** and enter your administrator password **once**: it turns on and installs the password-free rule in the same step. After that, turning it on or off never asks again, and the low-battery auto turn-off works. (Clicked past it? Choose **Set up password-free toggle…** in the menu any time.) Tick **Open at Login** too if you want it to start automatically. **Keep Screen On ›** needs no password at all.
 
 **What the password-free setup installs:** only `/etc/sudoers.d/shut-awake`, which lets **your user** run exactly these two fixed commands without a password, and nothing else:
 ```
@@ -86,9 +113,9 @@ A local build has no quarantine flag, so macOS doesn't block it. The password-fr
 
 ### Tips
 
-- On MacBooks with a notch, menu bar items can hide behind it when the bar is crowded. ⌘-drag ShutAwake further right.
+- On MacBooks with a notch, macOS hides menu bar items that don't fit next to it. ShutAwake's icon is now as narrow as any other (up to 1.0.2 the orange "ShutAwake ON" label was 145 pt wide and often got hidden). Still missing? ⌘-drag it further right.
 - A closed MacBook that keeps running gets warm — **don't put it in a bag while ON**.
-- Trust the menu bar: orange pill = ON, outline moon = OFF.
+- Trust the menu bar: orange = ShutAwake ON, screen icon = Keep screen on ON, outline moon = both off.
 - <a id="asks-for-my-password-every-time"></a>**Asks for my password every time?** The one-time password-free setup isn't done (people miss it, or chose *Just this once*). Click the moon and choose **Set up password-free toggle…** (or the ⚠️ line at the top of the menu), enter your password once, and it won't ask again. This works in every version.
 - **"Login Item Added" shows up every time you open the lid or log in?** It is the same notification, not a new registration. macOS posts "Login Item Added — 'ShutAwake' will open automatically when you log in" once, when you first tick Open at Login. It uses the **Alert style, so it stays until you dismiss it**, and macOS shows it again after every unlock. Hover over it and click **✕ (Close)**, or clear it in Notification Center. It won't come back, and Open at Login keeps working. After you rebuild and replace the app, macOS may post it once more; dismiss it the same way.
 
@@ -118,15 +145,38 @@ ShutAwake copies your menu settings from LidAwake on its first launch. Then:
 
 ### 它做什么
 
-- **开**：菜单栏是一个**橙色实心胶囊**「☀ 合盖不睡 开」。合上盖子 Mac 也不睡，后台任务继续跑。
-- **关**：菜单栏只有一个**空心月亮 💤**，没有文字。合盖会正常睡眠。
-- **读不到状态**：显示 ⚠ 加「状态未知」，绝不瞎猜。
-- 显示的是**系统真实状态**：每 3 秒、唤醒时、每次打开菜单时都重新读 `pmset -g` 里的 `SleepDisabled` 行（没有这一行 = 关）。在终端里改了也会立刻反映出来。
-- 菜单里有：当前状态、开启 / 关闭、**没装免密规则时的「⚠️ 每次开关都要输密码 — 设置一次就好…」**、电源和电量（`pmset -g batt`）、**开着且在用电池时的红字警告「别把它放进包里」**、电量低于 20% 自动关闭（默认开）、锁屏 / 熄屏提醒（默认开）、登录时打开、免密规则是否已安装（以及「设置免密切换…」/「移除免密切换…」）、退出。
-- **低电量保护**（默认开）：开着、用电池、电量低于 20% 时自动关掉，并发系统通知；菜单里会记下「上次自动关闭：时间（电量）」。无人值守时它只用免密规则，**绝不弹密码框**。
+**菜单栏图标**只有一个小图标（没有文字，最宽约 40 pt，不会被刘海挡掉）。两条规则：**橙色 = 合盖不睡开着**，**带太阳的屏幕 = 屏幕常亮开着**。
+
+| 图标 | 意思 |
+|---|---|
+| 空心月亮 💤 | 两个都关 |
+| 橙色胶囊 + 白色太阳 | 合盖不睡开着：合上盖子 Mac 也继续跑 |
+| 空心屏幕 + 太阳 | 屏幕常亮开着（合盖照常睡眠） |
+| 橙色胶囊 + 白色屏幕 | 两个都开 |
+| ⚠ 空心三角 | 读不到 `pmset`，绝不瞎猜（屏幕常亮也开着时是 ⚠ 加屏幕） |
+
+鼠标停在图标上会用文字写出两个开关的状态（VoiceOver 读的也是这段），比如「屏幕常亮：开（还剩 1 小时 5 分，14:30 结束）」。
+
+**两个开关**互不影响，可以只开一个，也可以都开。
+
+| | 合盖不睡（合上盖子时） | 屏幕常亮（开着盖子时） |
+|---|---|---|
+| 管什么 | **合上盖子**时 Mac 不睡（闲置也不睡） | **不碰电脑**时屏幕不变暗、不熄灭（顺带也不闲置睡眠） |
+| 怎么做到 | `pmset -a disablesleep 1`，系统设置 | App 持有的一个 IOKit 电源断言（`PreventUserIdleDisplaySleep`），和 `caffeinate -d` 一样 |
+| 要不要密码 | 一次性免密设置 | 从来不要 |
+| 开多久 | 直到你关掉（退出、重开 App 都不变） | 直到你关掉，或者 30 分钟 / 1 / 2 / 5 小时 |
+| 退出 App | **保持原样** | **随之结束**（系统会释放）。「一直开」下次打开 App 时恢复；限时的只在还没到结束时间时恢复 |
+
+**合上盖子屏幕本来就会黑**，屏幕常亮只管开着盖子的时候。想合着盖子让任务继续跑，要开「合盖不睡」；想看东西时屏幕别自己黑掉，要开「屏幕常亮」。（屏幕常亮拦不住合盖睡眠，也不影响你手动锁屏。）
+
+- 显示的是**系统真实状态**：每 3 秒、唤醒时、每次打开菜单时都重新读 `pmset -g` 里的 `SleepDisabled` 行（没有这一行 = 关）。在终端里改了也会立刻反映出来。屏幕常亮只在 macOS 确认 App 的断言确实存在时才显示「开」；系统拒绝的话，菜单显示「关」并写明原因。
+- 屏幕常亮：菜单 › **开启屏幕常亮 ›** 一直开（直到关掉）/ 30 分钟 / 1 小时 / 2 小时 / 5 小时。开着时菜单显示还剩多久、几点结束，以及 **关闭屏幕常亮** 和 **换个时长 ›**（从现在重新算）。到点自动关。可以用 `pmset -g assertions` 核对（找 "ShutAwake: Keep screen on"）。
+- 菜单里有：两个开关的状态、开启 / 关闭、**没装免密规则时的「⚠️ 每次开关都要输密码 — 设置一次就好…」**、电源和电量（`pmset -g batt`）、**开着且在用电池时的红字警告「别把它放进包里」**、电量低于 20% 自动关闭两个开关（默认开）、锁屏 / 熄屏提醒（默认开）、登录时打开、免密规则是否已安装（以及「设置免密切换…」/「移除免密切换…」）、退出。
+- **低电量保护**（默认开，菜单：「电量低于 20% 时自动关闭（两个开关都关）」）：用电池、电量低于 20% 时把**两个开关都关掉**，并发系统通知；菜单里会记下「上次自动关闭：时间（电量）」。屏幕常亮马上就关（不涉及密码），而且勾着这一项时，用电池、低于 20% 就开不起来——插上电源，或者取消勾选。合盖不睡在无人值守时只用免密规则，**绝不弹密码框**。
 - **「还开着」提醒**（默认开，菜单：「开着时锁屏或熄屏就提醒我」）：**开着的时候**锁屏（⌃⌘Q、苹果菜单 › 锁定屏幕、Touch ID / 电源键）或屏幕熄灭（合盖、苹果菜单 › 睡眠、睡眠键、闲置熄屏），会有语音说 **"The laptop will stay awake. ShutAwake is still on."**，并发一条通知「合盖不睡还开着——别放进包里。要关掉吗？」，带一个**「关闭合盖不睡」**按钮。每次锁屏只提醒一次，新的会替换旧的。合盖那一下能注意到的是这句语音；锁屏和熄屏时都会播，就算关了通知也会播。
 - **用哪个声音**：这句话是 macOS 当场念的（App 里不带录音文件）。它挑本机装好的最好的美式英语声音：先 Premium，再 Enhanced，再标准声音（新 Mac 上是 Samantha），不用搞怪声音。想要更自然的声音，到「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」下载比如 **Ava（Premium）** 或 **Zoe（Premium）**，下次播报就会自动用上，不用重启 App。音量就是 Mac 的输出音量。
-- **退出 App 不会改变设置**——开着就还是开着。这样菜单栏和系统状态永远一致；想关就先点「关闭合盖不睡」再退出。
+- **退出 App 不会改变合盖不睡**——开着就还是开着。这样菜单栏和系统状态永远一致；想关就先点「关闭合盖不睡」再退出。**屏幕常亮会随 App 退出而结束**，下次打开 App 时按上面的表恢复。
+- 也装了 Caffeine？可以退掉了：屏幕常亮做的是同一件事。两个一起开也没问题，只是任何一个开着屏幕都会常亮。
 - 语言跟随系统（系统首选语言是中文就显示中文，否则英文）。
 
 ### 安装
@@ -138,7 +188,7 @@ ShutAwake copies your menu settings from LidAwake on its first launch. Then:
 3. 打开 **「系统设置 › 隐私与安全性」**，往下拉到 **「安全性」**，找到说 ShutAwake 已被阻止的那一行，点 **「仍要打开」**。用密码或触控 ID 确认，如果再弹一次就再点「仍要打开」。这个按钮在第 2 步之后大约一小时内才有；不见了就再做一次第 2 步。只需要做一次。
    - 在新版 macOS（15 Sequoia 及以后）上，**右键 › 打开 已经绕不过去了**，要走「隐私与安全性」。
    - 也可以用终端：`xattr -dr com.apple.quarantine /Applications/ShutAwake.app`，然后正常打开。
-4. 菜单栏出现一个月亮。点它，选 **「开启合盖不睡」**。第一次会弹出提示：*「输一次密码，以后 ShutAwake 开 / 关都不用再输。它只允许这两条 pmset 命令。」* 选 **「设置（推荐）」**，输**一次**管理员密码：开启和安装免密规则一步完成。之后开 / 关都不会再要密码，低电量自动关闭也能用了。（不小心跳过了？随时在菜单里点「设置免密切换…」。）想开机自启就再勾「登录时打开」。
+4. 菜单栏出现一个月亮。点它，选 **「开启合盖不睡」**。第一次会弹出提示：*「输一次密码，以后 ShutAwake 开 / 关都不用再输。它只允许这两条 pmset 命令。」* 选 **「设置（推荐）」**，输**一次**管理员密码：开启和安装免密规则一步完成。之后开 / 关都不会再要密码，低电量自动关闭也能用了。（不小心跳过了？随时在菜单里点「设置免密切换…」。）想开机自启就再勾「登录时打开」。**「开启屏幕常亮 ›」**完全不需要密码。
 
 **免密设置装了什么：** 只有 `/etc/sudoers.d/shut-awake`，只允许**你这个用户**免密执行下面两条**完全固定**的命令，别的都不行：
 ```
@@ -171,9 +221,9 @@ open /Applications/ShutAwake.app
 
 ### 小提示
 
-- 有刘海的 MacBook 上，菜单栏图标太多时会被刘海挡住。按住 ⌘ 把 ShutAwake 拖到靠右的位置。
+- 有刘海的 MacBook 上，刘海旁边放不下的菜单栏图标会被 macOS 整个藏起来。现在 ShutAwake 的图标和普通图标一样窄（1.0.2 及以前开着时的橙色「合盖不睡 开」有 145 pt 宽，常常被藏掉）。还是找不到？按住 ⌘ 把它拖到靠右的位置。
 - 合盖运行时机器会比较热，**开着时不要放进包里**——这正是菜单里那行红字的意思。
-- 状态以菜单栏为准：橙色胶囊 = 开，空心月亮 = 关。
+- 状态以菜单栏为准：橙色 = 合盖不睡开着，屏幕图标 = 屏幕常亮开着，空心月亮 = 两个都关。
 - <a id="每次开关都要输密码"></a>**每次开关都要输密码？** 说明还没做一次性免密设置（很多人漏掉了，或者选了「只这一次」）。点菜单栏的月亮，选 **「设置免密切换…」**（或菜单顶上那行 ⚠️），输一次密码，以后就不会再问了。所有版本都适用。
 - **「已添加登录项」通知每次开盖 / 登录都出现？** 那是同一条通知，不是重新添加。第一次勾「登录时打开」时 macOS 发一条「已添加登录项 /“ShutAwake”将在你登录时自动打开」。它是**提醒（Alert）样式，不点掉就不会消失**，每次解锁都会重新弹在屏幕右上角。把鼠标移到通知上点 **✕（关闭）**，或在通知中心里清掉，之后就不会再出现，「登录时打开」照常有效。重新构建并替换 App 后，macOS 可能会再发一次，同样关掉即可。
 
@@ -204,7 +254,7 @@ ShutAwake 第一次启动时会把 LidAwake 的菜单设置搬过来。之后：
 ```sh
 sh scripts/build.sh     # -> build/ShutAwake.app (universal arm64 + x86_64, ad-hoc signed)
 sh scripts/make-dmg.sh  # -> build/ShutAwake.dmg (the app + an Applications shortcut + a first-open note)
-sh scripts/test.sh      # unit tests: pmset parsing, low-battery rule, lock-warning rule, voice choice, setup offer, sudoers rule/scripts (dry run)
+sh scripts/test.sh      # unit tests: pmset parsing, low-battery rule, lock-warning rule, voice choice, setup offer, sudoers rule/scripts (dry run), Keep screen on timing/restore/expiry, menu bar icon states
 ```
 
 Releases: push a tag like `v1.2.0` and `.github/workflows/build.yml` builds the DMG on a macOS runner (version taken from the tag) and attaches it to the GitHub Release as `ShutAwake.dmg`, so the download link above always points at the newest one. Every PR and push to `main` runs the same tests and build and keeps the DMG as a workflow artifact. Release notes start from `packaging/release-notes.md`.
@@ -212,7 +262,8 @@ Releases: push a tag like `v1.2.0` and `.github/workflows/build.yml` builds the 
 The DMG is only ad-hoc signed (`codesign -s -`), not Developer ID signed or notarized, which is why macOS blocks the first open. A universal build uses two `swift build --triple …` runs joined with `lipo`, because `swift build --arch arm64 --arch x86_64` needs Xcode.
 
 - `Sources/ShutAwakeCore` — pure parsing of `pmset -g` / `pmset -g batt`, the low-battery rule and the once-per-lock warning rule (unit-tested, no AppKit).
-- `Sources/ShutAwake` — the AppKit menu bar app.
+- `Sources/ShutAwakeCore/ScreenOn.swift` — Keep screen on: durations, end time, saving / restoring across launches, and which menu bar icon each state gets (unit-tested).
+- `Sources/ShutAwake` — the AppKit menu bar app (`ScreenAssertion.swift` holds the IOKit assertion).
 - `Sources/ShutAwakeCore/Sudoers.swift` — the sudoers rule and the root script the menu's **Set up password-free toggle…** runs through `do shell script … with administrator privileges` (unit-tested, including a `visudo -cf` check of the rule).
 - `scripts/install-sudoers.sh` — the same setup from Terminal (also bundled into the app's `Resources`).
 - `scripts/upgrade-from-lidawake.sh` — moves an existing LidAwake install over to ShutAwake (see above).
@@ -221,7 +272,7 @@ The lock warning listens for the `com.apple.screenIsLocked` / `screenIsUnlocked`
 
 How toggling works: the app first runs `sudo -n /usr/bin/pmset -a disablesleep 0|1` (succeeds only with the sudoers rule, never prompts). If that fails and you clicked the menu yourself, it falls back to the macOS admin password dialog. While the rule is missing, it first offers the one-time setup (`SetupOffer`: the first password toggle, once more five password toggles after a "Just this once", then never); "Set up" runs the toggle and the checked install as one root script (`Sudoers.setAndInstallScript`), so there is one password prompt. `scripts/test.sh` runs that script for real against a temp directory with a fake `pmset`. After every change it re-reads `pmset -g`, so the menu bar only ever shows what the system reports.
 
-Debug flags (none of them change power settings): `--render-preview <dir>`, `--write-iconset <dir>`, `--open-menu-after <sec>`, `--lang zh|en`, `--appearance dark|light`.
+Debug flags (none of them change power settings): `--render-preview <dir>` (also prints each icon's width), `--write-iconset <dir>`, `--open-menu-after <sec>`, `--lang zh|en`, `--appearance dark|light`, `--read-only-lid` (refuses every pmset / sudoers change; Keep screen on still works — for test builds and screenshots).
 
 Runs on macOS 13 or later. Building needs macOS 14.5+ with Swift 6 (`xcode-select --install`).
 

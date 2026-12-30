@@ -14,6 +14,8 @@ ShutAwake — first open
    The first time, choose "Set up (recommended)": one password, and
    it never asks again. (Asks every time? Menu › "Set up password-free
    toggle…".)
+5. To keep the screen from going dark while the lid is open (like
+   Caffeine): menu › Keep Screen On › pick how long. No password.
 
 Source code and help: https://github.com/yizhouyu/shut-awake
 
@@ -32,5 +34,7 @@ ShutAwake 首次打开
 4. 菜单栏出现一个月亮。点它，选「开启合盖不睡」。第一次会提示免密设置，
    选「设置（推荐）」：输一次密码，以后不再问。
    （每次都要密码？菜单 › 「设置免密切换…」。）
+5. 开着盖子时不想让屏幕自己黑掉（和 Caffeine 一样）：
+   菜单 › 开启屏幕常亮 › 选时长。不用密码。
 
 源码和说明：https://github.com/yizhouyu/shut-awake
