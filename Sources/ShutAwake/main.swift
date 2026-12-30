@@ -2,10 +2,11 @@ import AppKit
 import ServiceManagement
 
 // Command-line helpers used by scripts/build.sh, the upgrade script and README screenshots. They never touch pmset settings.
-//   ShutAwake --render-preview <dir>   menu bar item previews (light/dark, ON/OFF) as PNG
+//   ShutAwake --render-preview <dir>   menu bar item previews (every look, light/dark) as PNG; prints their widths
 //   ShutAwake --write-iconset <dir>    app icon PNGs for iconutil
 //   ShutAwake --open-menu-after <sec>  normal launch, then pops the menu open (for screenshots)
 //   ShutAwake --lang zh|en             force the UI language (default: system)
+//   ShutAwake --read-only-lid          never change pmset or sudoers (test builds, screenshots); Keep screen on still works
 //   ShutAwake --appearance dark|light  force the app's own appearance (menu only; the menu bar follows the system)
 //   ShutAwake --login-item status|register|unregister
 //                                      Open at Login for this bundle, then exit; prints the status before
@@ -72,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let s = arg(after: "--open-menu-after"), let sec = Double(s) {
             DispatchQueue.main.asyncAfter(deadline: .now() + sec) { c.openMenu() }
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.willQuit()   // Keep screen on ends with the app; the lid setting (pmset) is left as it is
     }
 }
 

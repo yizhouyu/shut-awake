@@ -12,12 +12,36 @@ enum L {
 
     static func t(_ zhText: String, _ enText: String) -> String { zh ? zhText : enText }
 
-    static var barOn: String { t("合盖不睡 开", "ShutAwake ON") }
-    static var barUnknown: String { t("状态未知", "State?") }
+    // Menu bar item: tooltip (two lines) and VoiceOver label (one sentence), per look.
+    static func tooltip(lid: SleepState, screen: String) -> String {
+        let lidText: String
+        switch lid {
+        case .on: lidText = t("合盖不睡：开（合上盖子也继续运行）", "ShutAwake: ON (keeps running with the lid closed)")
+        case .off: lidText = t("合盖不睡：关（合盖正常睡眠）", "ShutAwake: OFF (closing the lid sleeps normally)")
+        case .unknown: lidText = t("合盖不睡：状态未知（读不到 pmset）", "ShutAwake: state unknown (could not read pmset)")
+        }
+        return lidText + "\n" + screen
+    }
+    static func accessibility(lid: SleepState, screen: String) -> String {
+        let lidText: String
+        switch lid {
+        case .on: lidText = t("合盖不睡开着", "ShutAwake is on, the Mac keeps running with the lid closed")
+        case .off: lidText = t("合盖不睡关着", "ShutAwake is off")
+        case .unknown: lidText = t("合盖不睡状态未知", "ShutAwake state unknown")
+        }
+        return t("ShutAwake：\(lidText)；\(screen)", "ShutAwake: \(lidText); \(screen)")
+    }
 
-    static var tooltipOn: String { t("合盖不睡：开（合上盖子也继续运行）", "ShutAwake: ON (keeps running with the lid closed)") }
-    static var tooltipOff: String { t("合盖不睡：关（合盖正常睡眠）", "ShutAwake: OFF (closing the lid sleeps normally)") }
-    static var tooltipUnknown: String { t("读不到 pmset 状态", "Could not read pmset state") }
+    /// Captions under each look in the README legend.
+    static func lookCaption(_ look: MenuBarLook) -> String {
+        switch look {
+        case .allOff: return t("都关", "Both off")
+        case .lidOnly: return t("合盖不睡", "ShutAwake (lid)")
+        case .screenOnly: return t("屏幕常亮", "Keep screen on")
+        case .both: return t("两个都开", "Both on")
+        case .unknown, .unknownScreenOn: return t("状态未知", "State unknown")
+        }
+    }
 
     static var stateOn: String { t("● 合盖不睡：开 — 合上盖子也继续运行", "● ShutAwake: ON — keeps running with the lid closed") }
     static var stateOff: String { t("○ 合盖不睡：关 — 合盖会正常睡眠", "○ ShutAwake: OFF — closing the lid sleeps normally") }
@@ -53,7 +77,7 @@ enum L {
 
     static var onBatteryWarning: String { t("⚠️ 正在用电池 — 别把它放进包里", "⚠️ On battery — don't put it in a bag") }
 
-    static func autoOff(_ threshold: Int) -> String { t("电量低于 \(threshold)% 时自动关闭", "Auto turn off below \(threshold)% battery") }
+    static func autoOff(_ threshold: Int) -> String { t("电量低于 \(threshold)% 时自动关闭（两个开关都关）", "Auto turn off below \(threshold)% battery (both switches)") }
     static func lastAutoOff(_ time: String, _ percent: Int) -> String {
         t("上次自动关闭：\(time)（电量 \(percent)%）", "Last auto turn-off: \(time) (battery \(percent)%)")
     }
@@ -118,7 +142,86 @@ enum L {
         t("用户名「\(name)」含有不常见的字符，不写进 sudoers。", "The user name '\(name)' has unusual characters, so it is not written into sudoers.")
     }
 
-    static var quitNote: String { t("退出 App 不会改变当前设置", "Quitting does not change the setting") }
+    // MARK: Keep screen on
+
+    static var screenHeader: String { t("屏幕常亮", "Keep screen on") }
+    static var screenTurnOn: String { t("开启屏幕常亮", "Keep Screen On") }
+    static var screenTurnOff: String { t("关闭屏幕常亮", "Stop Keeping Screen On") }
+    static var screenChange: String { t("换个时长", "Change Duration") }
+    static var screenNote: String {
+        t("只管开着盖子的时候；合上盖子屏幕本来就会黑", "Only while the lid is open; closing the lid turns the screen off anyway")
+    }
+
+    static func duration(_ d: ScreenOnDuration) -> String {
+        switch d {
+        case .always: return t("一直开（直到关掉）", "Until I turn it off")
+        case .minutes30: return t("30 分钟", "30 minutes")
+        case .hour1: return t("1 小时", "1 hour")
+        case .hours2: return t("2 小时", "2 hours")
+        case .hours5: return t("5 小时", "5 hours")
+        }
+    }
+
+    /// "1 小时 5 分" / "1 h 5 min"
+    static func minutes(_ m: Int) -> String {
+        let h = m / 60, mm = m % 60
+        if h == 0 { return t("\(mm) 分钟", "\(mm) min") }
+        if mm == 0 { return t("\(h) 小时", "\(h) h") }
+        return t("\(h) 小时 \(mm) 分", "\(h) h \(mm) min")
+    }
+
+    /// "14:30", "明天 01:30" / "2:30 PM", "tomorrow 1:30 AM"
+    static func clock(_ d: Date, now: Date) -> String {
+        let f = DateFormatter()
+        f.locale = zh ? Locale(identifier: "zh_CN") : Locale.current   // English keeps the system's 12/24-hour choice
+        f.dateStyle = .none
+        f.timeStyle = .short
+        let time = f.string(from: d)
+        if Calendar.current.isDate(d, inSameDayAs: now) { return time }
+        return t("明天 \(time)", "tomorrow \(time)")
+    }
+
+    /// The details after "Keep screen on: ON — ".
+    static func screenDetail(_ s: ScreenOnSession, now: Date) -> String {
+        guard let end = s.endsAt, let m = s.remainingMinutes(now: now) else {
+            return t("一直开，直到关掉或退出 App", "until you turn it off or quit")
+        }
+        return t("还剩 \(minutes(m))，\(clock(end, now: now)) 结束", "\(minutes(m)) left, ends \(clock(end, now: now))")
+    }
+
+    static func screenStateOn(_ s: ScreenOnSession, now: Date) -> String {
+        t("● 屏幕常亮：开 — \(screenDetail(s, now: now))", "● Keep screen on: ON — \(screenDetail(s, now: now))")
+    }
+    static var screenStateOff: String { t("○ 屏幕常亮：关 — 屏幕按系统设置熄灭", "○ Keep screen on: OFF — the screen dims as usual") }
+    static func screenStateFailed(_ code: Int32) -> String {
+        t("○ 屏幕常亮：关 — 没能开启（系统返回 \(hex(code))）", "○ Keep screen on: OFF — macOS refused (\(hex(code)))")
+    }
+    private static func hex(_ code: Int32) -> String { String(format: "0x%08x", UInt32(bitPattern: code)) }
+
+    // For the menu bar tooltip / VoiceOver label.
+    static func screenShort(_ s: ScreenOnSession?, now: Date) -> String {
+        guard let s else { return t("屏幕常亮：关", "Keep screen on: OFF") }
+        return t("屏幕常亮：开（\(screenDetail(s, now: now))）", "Keep screen on: ON (\(screenDetail(s, now: now)))")
+    }
+
+    static var screenFailedTitle: String { t("没能开启屏幕常亮", "Could not keep the screen on") }
+    static func screenFailedBody(_ code: Int32) -> String {
+        t("macOS 没有接受防止熄屏的请求（\(hex(code))）。屏幕常亮仍是关的。", "macOS did not accept the request to keep the display awake (\(hex(code))). Keep screen on is still OFF.")
+    }
+    static func screenLowBatteryTitle(_ p: Int) -> String {
+        t("电量 \(p)%，低于 \(SafetyPolicy.defaultThreshold)%", "Battery \(p)%, below \(SafetyPolicy.defaultThreshold)%")
+    }
+    static var screenLowBatteryBody: String {
+        t("「\(autoOff(SafetyPolicy.defaultThreshold))」开着，所以现在用电池时不开屏幕常亮。插上电源，或先在菜单里取消勾选那一项。",
+          "\"\(autoOff(SafetyPolicy.defaultThreshold))\" is on, so Keep screen on won't start on battery now. Plug in, or untick that item in the menu first.")
+    }
+
+    static func notifScreenAutoOffTitle(_ p: Int) -> String { t("电量 \(p)%：已自动关闭屏幕常亮", "Battery \(p)%: Keep screen on turned OFF") }
+    static var notifScreenAutoOffBody: String { t("屏幕会按系统设置熄灭。插上电源后可以再开。", "The screen dims and sleeps as usual again. Turn it back on after plugging in.") }
+    static func notifBothAutoOffTitle(_ p: Int) -> String { t("电量 \(p)%：已自动关闭合盖不睡和屏幕常亮", "Battery \(p)%: ShutAwake and Keep screen on turned OFF") }
+    static var notifBothAutoOffBody: String { t("合上盖子会正常睡眠，屏幕也会按系统设置熄灭。插上电源后可以再开。", "Closing the lid sleeps normally and the screen dims as usual again. Turn them back on after plugging in.") }
+
+    static var quitNote: String { t("退出 App：合盖不睡不变；屏幕常亮会停，下次打开时恢复", "Quitting keeps ShutAwake as it is; Keep screen on stops until reopened") }
     static var quit: String { t("退出 ShutAwake", "Quit ShutAwake") }
 
     static func adminPrompt(on: Bool) -> String {

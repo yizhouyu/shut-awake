@@ -21,6 +21,11 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     private let sudoersLine = InfoLine()
     private let setupSudoersItem = NSMenuItem()
     private let removeSudoersItem = NSMenuItem()
+    private let screenLine = InfoLine()
+    private let screenOnItem = NSMenuItem()       // "Keep Screen On ▸" (durations), while off
+    private let screenOffItem = NSMenuItem()      // "Stop Keeping Screen On", while on
+    private let screenChangeItem = NSMenuItem()   // "Change Duration ▸", while on
+    private let screenNote = InfoLine()
 
     private var state: SleepState = .unknown
     private var battery = BatteryInfo(source: .unknown, percent: nil, status: nil)
@@ -30,6 +35,11 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     private var screenLocked = false
     private var awayNotificationShown = false   // so the 3 s refresh doesn't call usernoted for nothing
     private let speaker = Speaker()
+    // Keep screen on: the session we want, the assertion that makes it real, and the last failure.
+    private let screenAssertion = ScreenAssertion()
+    private var screenSession: ScreenOnSession?
+    private var screenError: IOReturn?
+    private var shownLook: MenuBarLook?
 
     private let defaults = UserDefaults.standard
     private let autoOffKey = "autoOffLowBattery"
@@ -38,6 +48,7 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     private let awayWarnKey = "warnOnLockWhileOn"
     private let offerDeclinesKey = "setupOfferDeclines"
     private let offerTogglesKey = "setupOfferPasswordToggles"
+    private let screenOnKey = "keepScreenOn"              // ScreenOnSession.saved; absent = off
 
     // The "still ON" warning shown when the screen locks or the display sleeps.
     nonisolated private static let awayNotificationID = "away-warning"
@@ -68,6 +79,7 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
         super.init()
         let upgraded = migrateLegacyDefaults()
         buildMenu()
+        restoreScreenOn()
         refresh()
         // Re-read the real setting every 3 s, on wake, and whenever the menu opens.
         let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
@@ -230,17 +242,39 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
         removeSudoersItem.target = self
         removeSudoersItem.action = #selector(removeSudoers)
 
+        screenOnItem.title = L.screenTurnOn
+        screenOnItem.submenu = durationMenu()
+        screenChangeItem.title = L.screenChange
+        screenChangeItem.submenu = durationMenu()
+        screenOffItem.title = L.screenTurnOff
+        screenOffItem.target = self
+        screenOffItem.action = #selector(stopScreenOn)
+        screenNote.set(L.screenNote, color: .secondaryLabelColor, size: 12)
+
         let quitNote = InfoLine()
         quitNote.set(L.quitNote, color: .secondaryLabelColor, size: 12)
         let quit = NSMenuItem(title: L.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         for i in [stateLine, toggleItem, setupNudgeItem, setupNudgeNote, .separator(),
+                  screenLine, screenOnItem, screenOffItem, screenChangeItem, screenNote, .separator(),
                   powerLine, warningLine, autoOffItem, lastAutoOffLine, awayWarnItem, .separator(),
                   loginItem, sudoersLine, setupSudoersItem, removeSudoersItem, .separator(),
                   quitNote, quit] {
             menu.addItem(i)
         }
         item.menu = menu
+    }
+
+    private func durationMenu() -> NSMenu {
+        let m = NSMenu()
+        m.autoenablesItems = false
+        for (i, d) in ScreenOnDuration.allCases.enumerated() {
+            let it = NSMenuItem(title: L.duration(d), action: #selector(startScreenOn(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = i
+            m.addItem(it)
+        }
+        return m
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -253,38 +287,52 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     func refresh() {
         state = Power.readState()
         battery = Power.readBattery()
+        checkScreenOn()
         applySafety()
         render()
     }
 
     private func render() {
         guard let button = item.button else { return }
+        let now = Date()
+        let screenOn = screenAssertion.isHeld       // the power manager's answer, not our wish
+        let look = MenuBarLook(lid: state, screenOn: screenOn)
+        if look != shownLook {
+            let img = Icons.image(for: look)
+            button.image = img
+            button.title = ""
+            button.imagePosition = .imageOnly
+            item.length = Icons.itemLength(for: img)
+            shownLook = look
+        }
+        let screenText = L.screenShort(screenOn ? screenSession : nil, now: now)
+        button.toolTip = L.tooltip(lid: state, screen: screenText)
+        button.setAccessibilityLabel(L.accessibility(lid: state, screen: screenText))
         switch state {
         case .on:
-            button.image = Icons.onPill(text: L.barOn)
-            button.title = ""
-            button.toolTip = L.tooltipOn
-            button.setAccessibilityLabel(L.tooltipOn)
             stateLine.set(L.stateOn, color: Icons.onColor, weight: .bold)
             toggleItem.title = L.turnOff
-            toggleItem.isEnabled = true
         case .off:
-            button.image = Icons.offImage()
-            button.title = ""
-            button.toolTip = L.tooltipOff
-            button.setAccessibilityLabel(L.tooltipOff)
             stateLine.set(L.stateOff, color: .labelColor, weight: .bold)
             toggleItem.title = L.turnOn
-            toggleItem.isEnabled = true
         case .unknown:
-            button.image = Icons.unknownImage()
-            button.imagePosition = .imageLeading
-            button.title = " " + L.barUnknown
-            button.toolTip = L.tooltipUnknown
-            button.setAccessibilityLabel(L.tooltipUnknown)
             stateLine.set(L.stateUnknown, color: .systemRed, weight: .bold)
             toggleItem.title = L.turnOff        // the safe direction
-            toggleItem.isEnabled = true
+        }
+        toggleItem.isEnabled = true
+
+        if screenOn, let s = screenSession {
+            screenLine.set(L.screenStateOn(s, now: now), color: .labelColor, weight: .bold)
+        } else if let err = screenError {
+            screenLine.set(L.screenStateFailed(err), color: .systemRed, weight: .bold)
+        } else {
+            screenLine.set(L.screenStateOff, color: .labelColor, weight: .bold)
+        }
+        screenOnItem.isHidden = screenOn
+        screenOffItem.isHidden = !screenOn
+        screenChangeItem.isHidden = !screenOn
+        if let first = screenChangeItem.submenu?.items.first {
+            first.state = screenOn && screenSession?.isIndefinite == true ? .on : .off
         }
 
         powerLine.set(L.power(battery), color: .labelColor)
@@ -387,6 +435,86 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
         if !Power.sudoersWorks { alert(L.setupDoneTitle, L.setupUnverifiedBody) }
     }
 
+    // MARK: Keep screen on
+
+    /// On launch: "always" comes back; a timed session comes back only until its end time.
+    private func restoreScreenOn() {
+        guard let s = ScreenOnSession(saved: defaults.string(forKey: screenOnKey), now: Date()) else {
+            defaults.removeObject(forKey: screenOnKey)   // nothing, unreadable, or already ended
+            return
+        }
+        if autoOffEnabled && SafetyPolicy.isLow(Power.readBattery()) {
+            defaults.removeObject(forKey: screenOnKey)   // the low-battery rule would stop it at once anyway
+            return
+        }
+        NSLog("ShutAwake: restoring keep screen on (%@)", s.saved)
+        beginScreenOn(s)
+    }
+
+    @objc private func startScreenOn(_ sender: NSMenuItem) {
+        let all = ScreenOnDuration.allCases
+        guard all.indices.contains(sender.tag) else { return }
+        battery = Power.readBattery()
+        if autoOffEnabled && SafetyPolicy.isLow(battery) {
+            alert(L.screenLowBatteryTitle(battery.percent ?? 0), L.screenLowBatteryBody)
+            return
+        }
+        if beginScreenOn(.start(all[sender.tag], now: Date())) == false, let err = screenError {
+            alert(L.screenFailedTitle, L.screenFailedBody(err))
+        }
+        refresh()
+    }
+
+    @objc private func stopScreenOn() {
+        endScreenOn()
+        refresh()
+    }
+
+    /// Holds the assertion for `s` and saves it. On failure: stays OFF, remembers why, saves nothing.
+    @discardableResult
+    private func beginScreenOn(_ s: ScreenOnSession) -> Bool {
+        if let err = screenAssertion.acquire() {
+            screenSession = nil
+            screenError = err
+            defaults.removeObject(forKey: screenOnKey)
+            return false
+        }
+        screenSession = s
+        screenError = nil
+        defaults.set(s.saved, forKey: screenOnKey)
+        return true
+    }
+
+    private func endScreenOn() {
+        screenAssertion.release()
+        screenSession = nil
+        screenError = nil
+        defaults.removeObject(forKey: screenOnKey)
+    }
+
+    /// Every refresh: end a timed session at its end time, and never show ON if the assertion is gone.
+    private func checkScreenOn() {
+        guard let s = screenSession else {
+            screenAssertion.release()   // nothing should be held without a session
+            return
+        }
+        if s.isExpired(now: Date()) {
+            NSLog("ShutAwake: keep screen on — time is up")
+            endScreenOn()
+            return
+        }
+        if !screenAssertion.isHeld {
+            screenAssertion.forgetIfGone()
+            beginScreenOn(s)            // re-create; on failure the menu shows OFF and why
+        }
+    }
+
+    /// The app is quitting: macOS would release the assertion anyway; do it explicitly.
+    /// The saved session stays, so "always" (or a timed one that hasn't ended) resumes on the next launch.
+    func willQuit() {
+        screenAssertion.release()
+    }
+
     @objc private func toggleAutoOff() {
         autoOffEnabled.toggle()
         render()
@@ -452,20 +580,36 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
 
     // MARK: Low-battery safety
 
+    /// Below 20% on battery: Keep screen on stops at once (no password involved), and the lid
+    /// setting is turned off with the password-free rule (never a prompt: nobody may be around).
     private func applySafety() {
-        guard autoOffEnabled, SafetyPolicy.shouldAutoTurnOff(state: state, battery: battery) else { return }
-        // At most one attempt per minute; never show a password prompt here (nobody may be around).
-        if let last = lastAutoOffAttempt, Date().timeIntervalSince(last) < 60 { return }
-        lastAutoOffAttempt = Date()
+        guard autoOffEnabled else { return }
         let pct = battery.percent ?? 0
-        if Power.setWithoutPrompt(false) {
-            state = Power.readState()
-            let f = DateFormatter()
-            f.dateFormat = "HH:mm"
-            defaults.set("\(f.string(from: Date()))|\(pct)", forKey: lastAutoOffKey)
-            notify(L.notifAutoOffTitle(pct), L.notifAutoOffBody)
-        } else {
-            notify(L.notifAutoOffFailedTitle(pct), L.notifAutoOffFailedBody)
+        var screenOff = false
+        if SafetyPolicy.shouldAutoTurnOffScreen(screenOn: screenAssertion.isHeld, battery: battery) {
+            endScreenOn()
+            screenOff = true
+            NSLog("ShutAwake: battery %d%% — keep screen on turned off", pct)
+        }
+        var lidOff = false
+        if SafetyPolicy.shouldAutoTurnOff(state: state, battery: battery),
+           lastAutoOffAttempt.map({ Date().timeIntervalSince($0) >= 60 }) ?? true {   // at most one try a minute
+            lastAutoOffAttempt = Date()
+            if Power.setWithoutPrompt(false) {
+                state = Power.readState()
+                lidOff = true
+            } else {
+                notify(L.notifAutoOffFailedTitle(pct), L.notifAutoOffFailedBody)
+            }
+        }
+        guard screenOff || lidOff else { return }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        defaults.set("\(f.string(from: Date()))|\(pct)", forKey: lastAutoOffKey)
+        switch (lidOff, screenOff) {
+        case (true, true): notify(L.notifBothAutoOffTitle(pct), L.notifBothAutoOffBody)
+        case (true, false): notify(L.notifAutoOffTitle(pct), L.notifAutoOffBody)
+        default: notify(L.notifScreenAutoOffTitle(pct), L.notifScreenAutoOffBody)
         }
     }
 

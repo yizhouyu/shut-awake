@@ -6,6 +6,10 @@ enum Power {
     static let pmset = "/usr/bin/pmset"
     static let sudo = "/usr/bin/sudo"
 
+    /// `--read-only-lid`: never change pmset or sudoers (for screenshots and test builds).
+    /// Reading the state still works; every change is refused before anything runs.
+    static let readOnlyLid = CommandLine.arguments.contains("--read-only-lid")
+
     struct RunResult {
         var status: Int32
         var stdout: String
@@ -56,7 +60,8 @@ enum Power {
 
     /// Tries `sudo -n` (the password-free rule). Never prompts.
     static func setWithoutPrompt(_ on: Bool) -> Bool {
-        run(sudo, ["-n", pmset, "-a", "disablesleep", on ? "1" : "0"]).status == 0
+        if readOnlyLid { NSLog("ShutAwake: --read-only-lid, not changing pmset"); return false }
+        return run(sudo, ["-n", pmset, "-a", "disablesleep", on ? "1" : "0"]).status == 0
     }
 
     /// Fallback: macOS admin password dialog via AppleScript. Only call on an explicit user click.
@@ -100,6 +105,7 @@ enum Power {
     /// which shows the standard macOS administrator dialog.
     @MainActor
     private static func runWithAdminPrompt(_ shell: String, prompt: String) throws(SetError) {
+        if readOnlyLid { throw .failed("--read-only-lid: not changing anything") }
         let source = "do shell script \(Sudoers.appleScriptString(shell)) with prompt \(Sudoers.appleScriptString(prompt)) with administrator privileges"
         var errorInfo: NSDictionary?
         guard let script = NSAppleScript(source: source) else { throw .failed("NSAppleScript init failed") }
