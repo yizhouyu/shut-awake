@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the unit tests (pmset parsing, low-battery rule, lock-warning rule, voice choice, setup offer,
 # sudoers rule and a dry run of the root scripts in a temp directory, Keep screen on timing/restore/expiry,
-# menu bar icon states).
+# menu bar icon states, Dark Screen for Agents: input rule, self-check, lock-before-restore state machine).
 # With only Command Line Tools installed, swift-testing lives outside the default search path,
 # so point the compiler and linker at it. With full Xcode, plain `swift test` also works.
 set -eu
