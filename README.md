@@ -24,12 +24,12 @@ Why not `caffeinate` or a keep-awake app? They can't stop a MacBook from sleepin
 
 [English](#english) · [中文说明](#中文说明)
 
-| Menu bar: every state, light & dark | Menu (both on) |
+| Menu bar: every state, light & dark | Menu |
 |---|---|
-| ![menu bar icons: both off, ShutAwake (lid), Keep screen on, both on, state unknown](docs/menubar-states-en.png) | ![menu](docs/menu-on-en.png) |
-| ![菜单栏图标：都关、合盖不睡、屏幕常亮、两个都开、状态未知](docs/menubar-states-zh.png) | ![菜单](docs/menu-on-zh.png) |
+| ![menu bar icons: both off, ShutAwake (lid), Keep screen on, both on, state unknown](docs/menubar-states-en.png) | ![menu with ShutAwake on and the Dark Screen for Agents item](docs/menu-agent-en-light.png) |
+| ![菜单栏图标：都关、合盖不睡、屏幕常亮、两个都开、状态未知](docs/menubar-states-zh.png) | ![菜单：合盖不睡开着，下面有「黑屏留给 agent」](docs/menu-agent-zh-light.png) |
 
-<sub>The menus are captures of the running app. The menu bar strips are drawn by the app's own icon code (`ShutAwake --render-preview <dir>`).</sub>
+<sub>Both are drawn by the app itself: the menus from its real menu items (`ShutAwake --render-menu-preview <dir>`), the menu bar strips by its own icon code (`ShutAwake --render-preview <dir>`).</sub>
 
 ---
 
