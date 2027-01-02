@@ -604,16 +604,30 @@ final class AgentModeController {
             if !ok { perform(machine.blackoutResult(ok: false, now: now)) }
         }
         perform(machine.tick(reading(), now: now))
-        guard machine.isOn else { return }
-        // Keep the idle timers from starting the screen saver (which would lock after its delay).
-        // Not while locking: then the display should go to sleep and stay asleep.
-        let locking: Bool = { if case .locking = machine.phase { return true }; return false }()
-        if !locking, now.timeIntervalSince(lastActivity) >= 60 {
+    }
+
+    /// The name of the "user is active" assertion (`pmset -g assertions`); the dry run uses its own.
+    static let activityName = AgentDry.on ? "ShutAwake (dry run): Dark screen for agents" : "ShutAwake: Dark screen for agents"
+
+    /// Keeps the idle timers from starting the screen saver (which would lock after its delay) while
+    /// arming or dark, by declaring user activity once a minute. macOS holds each declaration as a
+    /// "UserIsActive" assertion for about the display-sleep time (10 min here), so the moment the mode
+    /// leaves arming/dark — locking, ended, quitting — it is released, not left to time out.
+    /// (If ShutAwake dies, powerd drops it with the process.)
+    private func syncUserActivity(now: Date) {
+        if machine.wantsUserActivity {
+            guard now.timeIntervalSince(lastActivity) >= 60 else { return }
             lastActivity = now
-            if !AgentDry.on {
-                IOPMAssertionDeclareUserActivity("ShutAwake: Dark screen for agents" as CFString, kIOPMUserActiveLocal, &activityID)
-            }
+            // The dry run declares a remote user: same assertion, but it doesn't turn the display on.
+            IOPMAssertionDeclareUserActivity(Self.activityName as CFString, AgentDry.on ? kIOPMUserActiveRemote : kIOPMUserActiveLocal, &activityID)
+        } else {
+            releaseUserActivity()
         }
+    }
+
+    private func releaseUserActivity() {
+        if activityID != IOPMAssertionID(kIOPMNullAssertionID) { IOPMAssertionRelease(activityID); activityID = IOPMAssertionID(kIOPMNullAssertionID) }
+        lastActivity = .distantPast
     }
 
     @discardableResult
@@ -641,6 +655,7 @@ final class AgentModeController {
                 onOutcome?(o, Self.shouldNotify(o))
             }
         }
+        syncUserActivity(now: AgentClock.now())
         onChange?()
     }
 
@@ -674,6 +689,7 @@ final class AgentModeController {
         virtualDisplay?.invalidate()
         virtualDisplay = nil
         releaseDisplayAssertion()
+        releaseUserActivity()
         watchdog?.finish()
         watchdog = nil
         if let a = appNapActivity { ProcessInfo.processInfo.endActivity(a); appNapActivity = nil }

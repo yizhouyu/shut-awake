@@ -282,6 +282,28 @@ import Testing
         #expect(a.tick(r(locked: true), now: at(2.4 + settle)) == [.restore, .report(.endedByOtherLock)])
     }
 
+    @Test func userActivityOnlyWhileArmingOrDark() {
+        // The "user is active" assertion must go the moment the mode locks or ends, not time out later.
+        var m = AgentModeMachine()
+        #expect(!m.wantsUserActivity)
+        _ = m.turnOn(okPreflight, now: t0)
+        #expect(m.wantsUserActivity)                        // arming
+        _ = m.tick(r(), now: at(10))
+        #expect(m.wantsUserActivity)                        // dark
+        _ = m.humanInput("trackpad", at: at(20))
+        #expect(!m.wantsUserActivity)                       // locking: let the display sleep
+        _ = m.tick(r(locked: true), now: at(20.2))
+        _ = m.tick(r(locked: true), now: at(20.2 + settle))
+        #expect(m.phase == .off && !m.wantsUserActivity)    // ended after the lock
+        // cancelled while arming, locked by something else, quitting
+        var c = AgentModeMachine(); _ = c.turnOn(okPreflight, now: t0); _ = c.turnOff(now: at(1))
+        #expect(!c.wantsUserActivity)
+        var o = dark(); _ = o.tick(r(locked: true), now: at(20)); _ = o.tick(r(locked: true), now: at(20 + settle))
+        #expect(!o.wantsUserActivity)
+        var q = dark(); _ = q.quitting(now: at(30))
+        #expect(!q.wantsUserActivity)
+    }
+
     @Test func offIgnoresEverything() {
         var m = AgentModeMachine()
         #expect(m.humanInput("keyboard", at: t0) == [])
@@ -319,6 +341,10 @@ import Testing
                 case 8: acts = m.systemWillSleep(now: now)
                 case 9: acts = m.tick(r(lid: lid, locked: locked, other: rng.next() % 4 == 0, watchdog: rng.next() % 6 != 0), now: now); readingLocked = locked
                 default: acts = m.tick(r(lid: lid, locked: locked, battery: BatteryInfo(source: .battery, percent: 10, status: nil)), now: now); readingLocked = locked
+                }
+                switch m.phase {
+                case .off, .locking: #expect(!m.wantsUserActivity, "\(m.phase)")
+                case .arming, .active: #expect(m.wantsUserActivity, "\(m.phase)")
                 }
                 if acts.contains(where: { if case .report(.lockFailed) = $0 { return true }; return false }) {
                     seen.lockFailed += 1

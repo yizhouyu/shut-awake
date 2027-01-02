@@ -167,6 +167,14 @@ public struct AgentModeMachine: Equatable, Sendable {
     public init() {}
 
     public var isOn: Bool { phase != .off }
+    /// Declare user activity (keeps the screen saver and idle lock away) only while arming or dark;
+    /// while locking the display should sleep, and once off nothing of the mode may linger.
+    public var wantsUserActivity: Bool {
+        switch phase {
+        case .arming, .active: return true
+        case .off, .locking: return false
+        }
+    }
     public var isDark: Bool { if case .active = phase { return true }; if case .locking = phase { return true }; return false }
 
     /// Real input seen by the listener.

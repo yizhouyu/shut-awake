@@ -26,6 +26,9 @@ order() { # file, regex A, regex B: the first A comes before the first B
 start() { "$BIN" --agent-dry-run "$@" > "$T/out" 2>/dev/null & P=$!; }
 finish() { local i; for i in {1..50}; do kill -0 $P 2>/dev/null || return 0; sleep 0.1; done; }   # wait until it exits
 until_active() { local i; for i in {1..100}; do grep -q '"phase":"active"' "$T/out" && return 0; sleep 0.2; done; return 1; }
+# The "user is active" assertion the mode holds (the dry run declares a remote user: no display wake).
+ua() { pmset -g assertions | grep -c 'ShutAwake (dry run): Dark screen for agents' | tr -d ' '; }
+ua_check() { if [[ $2 == $3 ]]; then echo "PASS  ... $1 (UserIsActive assertions: $2)"; else echo "FAIL  ... $1 (UserIsActive assertions: $2, expected $3)"; fails=$((fails+1)); fi; }
 ok_order() { if order "$T/out" "$2" "$3"; then echo "PASS  ... $1"; else echo "FAIL  ... $1"; fails=$((fails+1)); fi; }
 LID=$(ioreg -r -k AppleClamshellState -d 1 | grep -q '"AppleClamshellState" = Yes' && echo closed || echo open)
 echo "(lid is $LID)"
@@ -35,11 +38,13 @@ start --agent-dry-ignore-real; sleep 2; kill -TERM $P; finish
 check "self-check refuses without real input" "$T/out" 'refused\(.*noHumanInputSeen' -- 'createVirtualDisplay' 'blackOut'
 
 # 2. Synthetic input while dark never locks; quitting then locks first.
-start --agent-dry-assume-human --agent-dry-ignore-real; until_active; "$T/poster" $P >/dev/null & PP=$!; wait $PP; sleep 1.5; kill -TERM $P; finish
+start --agent-dry-assume-human --agent-dry-ignore-real; until_active; UA_ON=$(ua); "$T/poster" $P >/dev/null & PP=$!; wait $PP; sleep 1.5; kill -TERM $P; finish; UA_OFF=$(ua)
 # The listener must see the poster's events (they pass the HID tap) and mark every one "not a person".
 check "synthetic input does not lock; quit locks first" "$T/out" '"phase":"active"' "\"pid\":$PP,\"human\":false" 'lock\(.*appQuitting' '"restore"' 'exit' -- 'humanInput' "\"pid\":$PP,\"human\":true"
 echo "      (poster events seen by the listener: $(grep -c "\"pid\":$PP," "$T/out"), none counted as a person)"
 ok_order "lock before restore" 'lock\(' '"restore"'
+ua_check "user activity held while dark" $UA_ON 1
+ua_check "released after lock and restore" $UA_OFF 0
 
 # 3. Black screen fails → lock, then restore (needs the lid open: with it closed nothing is made black).
 if [[ $LID == open ]]; then
@@ -50,8 +55,10 @@ else echo "SKIP  blackout failure (lid closed)"; fi
 
 # 4. Lock never confirmed → display off, tell the owner, keep black (no restore); quitting then hands the
 #    black screen to the watchdog, which locks (its fake lock works) and only then restores.
-start --agent-dry-assume-human --agent-dry-ignore-real --agent-dry-fail-lock; until_active; kill -TERM $P; finish; sleep 1
+start --agent-dry-assume-human --agent-dry-ignore-real --agent-dry-fail-lock; until_active; kill -USR1 $P; sleep 0.5; UA_LOCKING=$(ua); sleep 3.5; finish; sleep 1
 check "lock failure: display off, stays black, watchdog takes over" "$T/out" 'displaySleep' 'lockFailed' '"notify":true' 'watchdog_locked_and_restored' -- '"restore"'
+ua_check "released as soon as it starts locking" $UA_LOCKING 0
+ua_check "none left after the watchdog takes over" $(ua) 0
 
 # 5. Quit while still arming → lock first.
 start --agent-dry-assume-human --agent-dry-ignore-real; sleep 3; kill -TERM $P; finish

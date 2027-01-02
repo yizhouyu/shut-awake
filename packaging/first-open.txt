@@ -16,6 +16,10 @@ ShutAwake — first open
    toggle…".)
 5. To keep the screen from going dark while the lid is open (like
    Caffeine): menu › Keep Screen On › pick how long. No password.
+6. To leave the Mac to a computer-use agent with the screen black or the
+   lid closed: menu › Dark Screen for Agents. The first time it takes you
+   to Input Monitoring: turn on ShutAwake there, then choose it again.
+   Any touch of the keyboard or trackpad, or opening the lid, locks first.
 
 Source code and help: https://github.com/yizhouyu/shut-awake
 
@@ -36,5 +40,8 @@ ShutAwake 首次打开
    （每次都要密码？菜单 › 「设置免密切换…」。）
 5. 开着盖子时不想让屏幕自己黑掉（和 Caffeine 一样）：
    菜单 › 开启屏幕常亮 › 选时长。不用密码。
+6. 屏幕黑着或合着盖，把 Mac 留给 computer-use agent 用：
+   菜单 › 黑屏留给 agent。第一次会带你到「输入监控」：在那里打开 ShutAwake，
+   再选一次。有人碰键盘、触控板或开盖，都会先锁屏。
 
 源码和说明：https://github.com/yizhouyu/shut-awake

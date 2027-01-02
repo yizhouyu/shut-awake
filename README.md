@@ -8,14 +8,14 @@ Free · Apple Silicon & Intel · macOS 13+ · [release notes](https://github.com
 **The first time you turn it on, ShutAwake offers a one-time password setup. Choose Set up (recommended): one password, and it never asks again.** Asks every time? [See here](#asks-for-my-password-every-time).
 **第一次开启时，ShutAwake 会提示一次性免密设置。选「设置（推荐）」：输一次密码，以后不再问。** 每次都要密码？[看这里](#每次开关都要输密码)。
 
-A tiny native macOS menu bar app with two independent switches, and it always shows the **real** system state:
+**Close your MacBook and Claude keeps running.** A tiny native macOS menu bar app with independent switches, and it always shows the **real** system state:
 - **ShutAwake** keeps a MacBook running **with the lid closed** (`pmset -a disablesleep 1`).
 - **Keep screen on** stops the screen from dimming and sleeping while you're not touching the Mac — what Caffeine does — for good or for 30 min / 1 / 2 / 5 hours. No password.
 - **Dark Screen for Agents** (new, off by default) keeps the Mac usable for a software agent with the screen black or the lid closed, and locks the screen the moment someone touches it or opens the lid. [Details](#dark-screen-for-agents-new-in-120).
 
 Why not `caffeinate` or a keep-awake app? They can't stop a MacBook from sleeping when you close the lid on battery. ShutAwake flips the one switch that does (`pmset disablesleep`) and always shows its real state, so you don't leave it on by accident. For the open-lid case it now has the `caffeinate`-style switch too (Keep screen on), so one app does both.
 
-一个很小的 macOS 菜单栏 App，有两个互不影响的开关，菜单栏永远显示系统里**真实**的状态：
+**合上电脑，Claude 还能接着跑。**一个很小的 macOS 菜单栏 App，几个开关互不影响，菜单栏永远显示系统里**真实**的状态：
 - **合盖不睡**：MacBook 合上盖子也继续跑（`pmset -a disablesleep 1`）。
 - **屏幕常亮**：不碰电脑时屏幕也不变暗、不熄灭，就是 Caffeine 干的事；可以一直开，也可以开 30 分钟 / 1 / 2 / 5 小时。不用密码。
 - **黑屏留给 agent**（新增，默认关）：屏幕黑着或合着盖，软件 agent 照样能用这台 Mac；有人一碰或一开盖就锁屏。[详细说明](#黑屏留给-agent120-新增)。
@@ -89,6 +89,7 @@ For leaving the Mac to a software agent (computer use: screenshots, clicks, movi
 - **It never unlocks anything.** On a Mac that is already locked, agents still can't work; it doesn't store passwords, add login plugins, or change lock or sleep settings.
 - **While a password field is active, macOS hides key presses from all apps** (Secure Input), so typing then doesn't lock it; touching the trackpad or a mouse still does.
 - How long: until someone touches it or opens the lid; there is no timer, like ShutAwake itself. It is not turned back on when the app opens again: starting it needs a person at the Mac.
+- Tried on a MacBook Air (macOS 26): with the lid closed an agent opened apps, clicked and took screenshots; opening the lid showed the lock screen, not the desktop. **Not long-tested yet:** the lid has been closed for minutes, not hours.
 - Known limits: `killall -9 ShutAwake` kills the app and its helper together, so nothing can lock; macOS then puts the colours back by itself, and the brightness comes back the next time ShutAwake opens. Input that macOS makes in software on a person's behalf (Universal Control from an iPad, the Accessibility Keyboard, Voice Control) counts as a program, not as a touch: the screen stays black, but it doesn't lock. While it is black, menu items that would ask for the administrator password do nothing. Untested: HDR video on the black screen.
 - It uses three private macOS functions, each looked up when needed: `SACLockScreenImmediate` to lock (missing → it won't start), `DisplayServicesSetBrightness` for the lowest brightness (missing → colour table only), and `CGVirtualDisplay` for the lid-closed part (missing → lid open only; the menu says so).
 
@@ -220,6 +221,7 @@ ShutAwake copies your menu settings from LidAwake on its first launch. Then:
 - **它不会替人解锁。**已经锁屏的电脑，agent 照样用不了；不存密码，不加登录插件，不改锁屏和睡眠设置。
 - **有要密码的输入框开着时，macOS 不让任何 App 读到按键**（安全输入），那时按键不会触发锁屏；碰触控板或鼠标仍然会。
 - 开多久：一直到有人碰或开盖为止，不计时，和「合盖不睡」一样。下次打开 App 不会自动恢复：开启时必须有人在电脑前。
+- 在一台 MacBook Air（macOS 26）上试过：合着盖子，agent 能打开 App、点按、截图；开盖后直接是锁屏界面，看不到桌面。**还没做过长时间测试**：合盖试过几分钟，没试过几个小时。
 - 已知的局限：`killall -9 ShutAwake` 会把 App 和看守进程一起杀掉，谁都来不及锁屏；这时 macOS 会自己把颜色恢复，亮度要等下次打开 ShutAwake 才恢复。macOS 替人用软件发出的输入（iPad 的「通用控制」、辅助功能键盘、语音控制）算程序，不算有人碰：屏幕仍是黑的，但不会锁屏。黑屏时，会要管理员密码的菜单项不起作用。没测过：黑屏时播放 HDR 视频。
 - 用到三个 macOS 私有接口，都在用到时才去找：`SACLockScreenImmediate` 锁屏（找不到就不开启），`DisplayServicesSetBrightness` 调到最低亮度（找不到就只用调色表），`CGVirtualDisplay` 合盖后继续用（找不到就只能开着盖子用，菜单里会写明）。
 
