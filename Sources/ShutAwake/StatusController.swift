@@ -1,12 +1,17 @@
 import AppKit
+import CVirtualDisplay
+import IOKit.hid
 import ShutAwakeCore
 import ServiceManagement
 import UserNotifications
 
 @MainActor
 final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenterDelegate {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let menu = NSMenu()
+    /// Preview mode (`--render-menu-preview`): builds and fills the menu, but never puts an item in the
+    /// menu bar, reads no timers and changes nothing.
+    private let preview: Bool
+    private lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    let menu = NSMenu()
 
     private let stateLine = InfoLine()
     private let toggleItem = NSMenuItem()
@@ -26,6 +31,12 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     private let screenOffItem = NSMenuItem()      // "Stop Keeping Screen On", while on
     private let screenChangeItem = NSMenuItem()   // "Change Duration ▸", while on
     private let screenNote = InfoLine()
+    private let agentItem = NSMenuItem()          // "Dark Screen for Agents" (checkbox)
+    private let agentNote = InfoLine()            // what it does, or "Going black in 10 s…"
+    private let agentHint = InfoLine()            // "turn ShutAwake on too" / "no virtual display"
+    private let agentLastLine = InfoLine()        // "Last: 14:02, someone used the trackpad — locked"
+    private let agent = AgentModeController()
+    private var agentLast: String?
 
     private var state: SleepState = .unknown
     private var battery = BatteryInfo(source: .unknown, percent: nil, status: nil)
@@ -75,9 +86,17 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
         set { defaults.set(newValue, forKey: awayWarnKey) }
     }
 
-    override init() {
+    init(preview: Bool = false) {
+        self.preview = preview
         super.init()
+        if preview {
+            buildMenu()
+            return
+        }
         let upgraded = migrateLegacyDefaults()
+        agent.lowBatteryRuleOn = { [weak self] in self?.autoOffEnabled ?? true }
+        agent.onChange = { [weak self] in self?.render() }
+        agent.onOutcome = { [weak self] o, notify in self?.agentEnded(o, notify: notify) }
         buildMenu()
         restoreScreenOn()
         refresh()
@@ -250,6 +269,9 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
         screenOffItem.target = self
         screenOffItem.action = #selector(stopScreenOn)
         screenNote.set(L.screenNote, color: .secondaryLabelColor, size: 12)
+        agentItem.title = L.agentToggle
+        agentItem.target = self
+        agentItem.action = #selector(toggleAgent)
 
         let quitNote = InfoLine()
         quitNote.set(L.quitNote, color: .secondaryLabelColor, size: 12)
@@ -257,12 +279,13 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
 
         for i in [stateLine, toggleItem, setupNudgeItem, setupNudgeNote, .separator(),
                   screenLine, screenOnItem, screenOffItem, screenChangeItem, screenNote, .separator(),
+                  agentItem, agentNote, agentHint, agentLastLine, .separator(),
                   powerLine, warningLine, autoOffItem, lastAutoOffLine, awayWarnItem, .separator(),
                   loginItem, sudoersLine, setupSudoersItem, removeSudoersItem, .separator(),
                   quitNote, quit] {
             menu.addItem(i)
         }
-        item.menu = menu
+        if !preview { item.menu = menu }
     }
 
     private func durationMenu() -> NSMenu {
@@ -278,8 +301,13 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        agent.menuWillOpen()   // listen from now on, so the click on "Dark Screen for Agents" is seen
         refresh()
         renderLoginItem()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        agent.menuDidClose()
     }
 
     // MARK: Refresh (always from pmset)
@@ -293,21 +321,22 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     }
 
     private func render() {
-        guard let button = item.button else { return }
         let now = Date()
         let screenOn = screenAssertion.isHeld       // the power manager's answer, not our wish
-        let look = MenuBarLook(lid: state, screenOn: screenOn)
-        if look != shownLook {
-            let img = Icons.image(for: look)
-            button.image = img
-            button.title = ""
-            button.imagePosition = .imageOnly
-            item.length = Icons.itemLength(for: img)
-            shownLook = look
+        if !preview, let button = item.button {
+            let look = MenuBarLook(lid: state, screenOn: screenOn)
+            if look != shownLook {
+                let img = Icons.image(for: look)
+                button.image = img
+                button.title = ""
+                button.imagePosition = .imageOnly
+                item.length = Icons.itemLength(for: img)
+                shownLook = look
+            }
+            let screenText = L.screenShort(screenOn ? screenSession : nil, now: now)
+            button.toolTip = L.tooltip(lid: state, screen: screenText)
+            button.setAccessibilityLabel(L.accessibility(lid: state, screen: screenText))
         }
-        let screenText = L.screenShort(screenOn ? screenSession : nil, now: now)
-        button.toolTip = L.tooltip(lid: state, screen: screenText)
-        button.setAccessibilityLabel(L.accessibility(lid: state, screen: screenText))
         switch state {
         case .on:
             stateLine.set(L.stateOn, color: Icons.onColor, weight: .bold)
@@ -335,6 +364,8 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
             first.state = screenOn && screenSession?.isIndefinite == true ? .on : .off
         }
 
+        renderAgent()
+
         powerLine.set(L.power(battery), color: .labelColor)
         warningLine.set(L.onBatteryWarning, color: .systemRed, weight: .bold)
         warningLine.isHidden = !(state == .on && battery.source == .battery)
@@ -355,6 +386,22 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
         setupNudgeItem.isHidden = installed
         setupNudgeNote.isHidden = installed
         removeSudoersItem.isHidden = !installed
+    }
+
+    private func renderAgent() {
+        agentItem.state = agent.isOn ? .on : .off
+        if agent.isArming {
+            agentNote.set(L.agentArming, color: Icons.onColor, weight: .semibold, size: 12)
+        } else {
+            agentNote.set(L.agentNote, color: .secondaryLabelColor, size: 12)
+        }
+        var hint: String?
+        if !SAVirtualDisplay.isAvailable() || agent.virtualDisplayFailed { hint = L.agentNoVirtualDisplay }
+        else if state != .on { hint = L.agentNeedsLid }
+        if let h = hint { agentHint.set(h, color: .secondaryLabelColor, size: 12) }
+        agentHint.isHidden = hint == nil
+        if let l = agentLast { agentLastLine.set(l, color: .secondaryLabelColor, size: 12) }
+        agentLastLine.isHidden = agentLast == nil
     }
 
     // Login-item status is an XPC round trip to the Background Task Management
@@ -380,6 +427,9 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     private func set(on wantOn: Bool) {
         if wantOn { requestNotificationPermissionOnce() }   // owner is present now; never ask unattended
         if !Power.setWithoutPrompt(wantOn) {
+            // While "Dark Screen for Agents" is black only an agent can click here; a password dialog would
+            // block the app (and its lock-on-touch) behind a black screen.
+            if agent.isDark { refresh(); return }
             let missing = !Power.sudoersInstalled
             if missing && Sudoers.isSafeUserName(NSUserName()) && setupOffer.shouldOffer(ruleInstalled: false) {
                 if askToSetUp() {
@@ -433,6 +483,44 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
             return
         }
         if !Power.sudoersWorks { alert(L.setupDoneTitle, L.setupUnverifiedBody) }
+    }
+
+    // MARK: Dark screen for agents
+
+    @objc private func toggleAgent() {
+        agent.toggle()
+    }
+
+    private func agentEnded(_ o: AgentOutcome, notify shouldNotify: Bool) {
+        if case .refused(let r) = o {
+            agentRefused(r)
+            return
+        }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        if let line = L.agentLast(f.string(from: Date()), o) { agentLast = line }
+        if shouldNotify { notify(L.agentNotifTitle(o), L.agentNotifBody(o)) }
+        render()
+    }
+
+    /// The owner is at the Mac (they just clicked), so a dialog is fine here.
+    private func agentRefused(_ r: AgentRefusal) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = L.agentRefusalTitle(r)
+        a.informativeText = L.agentRefusalBody(r)
+        let needsSettings = r == .inputMonitoringMissing || r == .listenerNotRunning || r == .noHumanInputSeen
+        if needsSettings {
+            a.addButton(withTitle: L.openSettings)
+            a.addButton(withTitle: L.cancel).keyEquivalent = "\u{1b}"
+        }
+        let choice = a.runModal()
+        guard needsSettings, choice == .alertFirstButtonReturn else { return }
+        // Puts ShutAwake into the Input Monitoring list (macOS shows its own prompt the first time), then opens that page.
+        if r == .inputMonitoringMissing { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: Keep screen on
@@ -512,6 +600,7 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     /// The app is quitting: macOS would release the assertion anyway; do it explicitly.
     /// The saved session stays, so "always" (or a timed one that hasn't ended) resumes on the next launch.
     func willQuit() {
+        agent.quitSynchronously()   // lock first, then undo the black screen and the virtual display
         screenAssertion.release()
     }
 
@@ -544,6 +633,7 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
 
     /// One admin password prompt, then toggling (and the low-battery auto turn-off) never asks again.
     @objc private func setUpSudoers() {
+        if agent.isDark { return }   // see set(on:)
         do {
             try Power.installSudoersWithAdminPrompt()
         } catch .cancelled {
@@ -559,6 +649,7 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     }
 
     @objc private func removeSudoers() {
+        if agent.isDark { return }   // see set(on:)
         do {
             try Power.removeSudoersWithAdminPrompt()
         } catch .cancelled {
@@ -630,12 +721,28 @@ final class StatusController: NSObject, NSMenuDelegate, UNUserNotificationCenter
     // MARK: Debug helper for screenshots
 
     func openMenu() { item.button?.performClick(nil) }
+
+    /// For `--render-menu-preview`: fill the menu as it looks with ShutAwake ON on AC power, the two other
+    /// switches off, and the password-free rule installed.
+    func fillForPreview() {
+        state = .on
+        battery = BatteryInfo(source: .ac, percent: 100, status: "charged")
+        render()
+        sudoersLine.set(L.sudoersInstalled, color: .secondaryLabelColor, size: 12)
+        setupSudoersItem.isHidden = true
+        setupNudgeItem.isHidden = true
+        setupNudgeNote.isHidden = true
+        removeSudoersItem.isHidden = false
+        lastAutoOffLine.isHidden = true
+        loginItem.title = L.openAtLogin
+        loginItem.state = .on
+    }
 }
 
 /// A non-clickable menu line drawn as a label, so it stays fully legible (disabled items are greyed out).
 @MainActor
 final class InfoLine: NSMenuItem {
-    private var label: NSTextField!
+    private(set) var label: NSTextField!
     private var host: NSView!
 
     // NSMenuItem's init isn't main-actor isolated, so neither is this one: the label view is built

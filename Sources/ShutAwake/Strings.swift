@@ -77,7 +77,7 @@ enum L {
 
     static var onBatteryWarning: String { t("⚠️ 正在用电池 — 别把它放进包里", "⚠️ On battery — don't put it in a bag") }
 
-    static func autoOff(_ threshold: Int) -> String { t("电量低于 \(threshold)% 时自动关闭（两个开关都关）", "Auto turn off below \(threshold)% battery (both switches)") }
+    static func autoOff(_ threshold: Int) -> String { t("电量低于 \(threshold)% 时自动关闭（所有开关）", "Auto turn off below \(threshold)% battery (all switches)") }
     static func lastAutoOff(_ time: String, _ percent: Int) -> String {
         t("上次自动关闭：\(time)（电量 \(percent)%）", "Last auto turn-off: \(time) (battery \(percent)%)")
     }
@@ -220,6 +220,99 @@ enum L {
     static var notifScreenAutoOffBody: String { t("屏幕会按系统设置熄灭。插上电源后可以再开。", "The screen dims and sleeps as usual again. Turn it back on after plugging in.") }
     static func notifBothAutoOffTitle(_ p: Int) -> String { t("电量 \(p)%：已自动关闭合盖不睡和屏幕常亮", "Battery \(p)%: ShutAwake and Keep screen on turned OFF") }
     static var notifBothAutoOffBody: String { t("合上盖子会正常睡眠，屏幕也会按系统设置熄灭。插上电源后可以再开。", "Closing the lid sleeps normally and the screen dims as usual again. Turn them back on after plugging in.") }
+
+    // MARK: Dark screen for agents
+
+    static var agentToggle: String { t("黑屏留给 agent", "Dark Screen for Agents") }
+    static var agentNote: String {
+        t("屏幕黑着，agent 照常用；有人碰键盘、触控板或开盖就锁屏", "Agents keep working on a black screen; a touch or opening the lid locks it")
+    }
+    static var agentArming: String {
+        t("10 秒后变黑 — 别碰键盘和触控板；现在合上盖子也行", "Going black in 10 s — hands off; you can close the lid now")
+    }
+    static var agentNeedsLid: String {
+        t("合盖后还要接着用，请同时开「合盖不睡」", "To keep working with the lid closed, turn ShutAwake on too")
+    }
+    static var agentNoVirtualDisplay: String {
+        t("这台 Mac 建不了虚拟显示器：只能开着盖子用", "No virtual display on this Mac: works with the lid open only")
+    }
+    static var inputKeyboard: String { t("键盘", "keyboard") }
+    static var inputTrackpad: String { t("触控板", "trackpad") }
+    static var inputPointer: String { t("鼠标或触控板", "mouse or trackpad") }
+
+    static func agentTrigger(_ tr: AgentTrigger) -> String {
+        switch tr {
+        case .humanInput(let kind): return t("有人碰了\(kind)", "someone used the \(kind)")
+        case .lidOpened: return t("打开了盖子", "the lid was opened")
+        case .listenerStopped: return t("没法再发现有人碰", "ShutAwake could no longer notice a touch")
+        case .lowBattery(let p): return t("电量 \(p)%", "battery \(p)%")
+        case .appQuitting: return t("退出了 App", "the app quit")
+        case .blackoutFailed: return t("屏幕没能变黑", "the screen could not be made black")
+        case .displayAdded: return t("接上了别的显示器", "another display was connected")
+        case .watchdogStopped: return t("ShutAwake 的保护进程停了", "ShutAwake's safety helper stopped")
+        case .systemSleep: return t("Mac 要睡眠", "the Mac was going to sleep")
+        }
+    }
+
+    /// The menu line after the mode ended, e.g. "上次：14:02 有人碰了键盘，已锁屏".
+    static func agentLast(_ time: String, _ o: AgentOutcome) -> String? {
+        switch o {
+        case .lockedAndRestored(let tr): return t("上次：\(time) \(agentTrigger(tr))，已锁屏", "Last: \(time), \(agentTrigger(tr)) — locked")
+        case .lockFailed(let tr): return t("上次：\(time) \(agentTrigger(tr))，没能锁屏，保持黑屏", "Last: \(time), \(agentTrigger(tr)) — could not lock, kept black")
+        case .endedByOtherLock: return t("上次：\(time) 屏幕被锁上，已结束", "Last: \(time), the screen was locked — ended")
+        case .cancelled, .refused: return nil
+        }
+    }
+
+    static func agentNotifTitle(_ o: AgentOutcome) -> String {
+        switch o {
+        case .lockFailed: return t("没能锁屏", "Could not lock the screen")
+        default: return t("黑屏留给 agent：已锁屏", "Dark Screen for Agents: locked")
+        }
+    }
+    static func agentNotifBody(_ o: AgentOutcome) -> String {
+        switch o {
+        case .lockFailed(let tr):
+            return t("\(agentTrigger(tr))，但 macOS 没有锁屏。屏幕保持黑着、已关屏，还在重试。按 ⌃⌘Q 或电源键（Touch ID）锁一下，屏幕就会恢复。",
+                     "\(agentTrigger(tr)), but macOS did not lock. The screen stays black with the display off, and it keeps trying. Lock by hand (⌃⌘Q or the power / Touch ID key) to get the screen back.")
+        case .lockedAndRestored(let tr):
+            return t("\(agentTrigger(tr))，所以锁了屏，屏幕已恢复。", "\(agentTrigger(tr)), so the screen was locked and restored.")
+        default: return ""
+        }
+    }
+
+    static func agentRefusalTitle(_ r: AgentRefusal) -> String {
+        switch r {
+        case .inputMonitoringMissing: return t("需要「输入监控」权限", "Input Monitoring is needed")
+        default: return t("没有开启黑屏留给 agent", "Dark Screen for Agents did not start")
+        }
+    }
+    static func agentRefusalBody(_ r: AgentRefusal) -> String {
+        switch r {
+        case .inputMonitoringMissing:
+            return t("ShutAwake 要靠它发现有人碰了键盘或触控板，才能马上锁屏；它只看有没有人碰，不记录按了什么。\n\n点「打开设置」，在「输入监控」里打开 ShutAwake，再选一次这个开关。",
+                     "ShutAwake uses it to notice a touch on the keyboard or trackpad so it can lock at once; it only sees that something was touched, never what was typed.\n\nClick Open Settings, turn on ShutAwake under Input Monitoring, then choose this item again.")
+        case .listenerNotRunning:
+            return t("「输入监控」开着，但 ShutAwake 现在听不到键盘和触控板。请在「系统设置 › 隐私与安全性 › 输入监控」里把 ShutAwake 关掉再打开，然后重试。",
+                     "Input Monitoring is on, but ShutAwake can't hear the keyboard and trackpad right now. Turn ShutAwake off and on again in System Settings › Privacy & Security › Input Monitoring, then try again.")
+        case .noHumanInputSeen:
+            return t("没认出你刚才那一下点击，说明 ShutAwake 可能发现不了有人碰，所以为了安全没有开启。请在「系统设置 › 隐私与安全性 › 输入监控」里把 ShutAwake 关掉再打开，然后重试。",
+                     "ShutAwake didn't see the click you just made, so it might not notice a touch either, and it stayed off to be safe. Turn ShutAwake off and on again in System Settings › Privacy & Security › Input Monitoring, then try again.")
+        case .lockUnavailable:
+            return t("这个 macOS 版本上找不到锁屏的方法，没法保证有人碰就锁屏，所以不能开启。",
+                     "ShutAwake can't find a way to lock the screen on this version of macOS, so it can't promise to lock on a touch and won't start.")
+        case .screenLocked:
+            return t("屏幕现在锁着。解锁后再开。", "The screen is locked. Unlock it, then turn this on.")
+        case .otherDisplay:
+            return t("接着别的显示器（外接、隔空播放或随航）。只有内建屏幕能变黑，别的屏幕会照常显示桌面，所以没有开启。先断开它再开。",
+                     "Another display is connected (external, AirPlay or Sidecar). Only the built-in screen can be made black; the other one would keep showing the desktop, so this stayed off. Disconnect it first.")
+        case .lowBattery(let p):
+            return t("电量 \(p)%，低于 \(SafetyPolicy.defaultThreshold)%。插上电源再开，或在菜单里取消勾选「\(autoOff(SafetyPolicy.defaultThreshold))」。",
+                     "Battery \(p)%, below \(SafetyPolicy.defaultThreshold)%. Plug in first, or untick \"\(autoOff(SafetyPolicy.defaultThreshold))\" in the menu.")
+        }
+    }
+    static var openSettings: String { t("打开设置", "Open Settings") }
+    static var cancel: String { t("取消", "Cancel") }
 
     static var quitNote: String { t("退出 App：合盖不睡不变；屏幕常亮会停，下次打开时恢复", "Quitting keeps ShutAwake as it is; Keep screen on stops until reopened") }
     static var quit: String { t("退出 ShutAwake", "Quit ShutAwake") }
